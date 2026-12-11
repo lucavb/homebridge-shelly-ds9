@@ -1,10 +1,11 @@
 import {
     ADDON_SENSOR_MIN_ID,
-    ComponentLike,
     Cover,
     Device,
     Humidity,
     Light,
+    RGB,
+    RGBW,
     Switch,
     Temperature,
 } from '@lucavb/shellies-ds9';
@@ -77,6 +78,16 @@ export interface AddLightOptions {
      */
     lightAbility: new (light: Light) => LightAbility;
 }
+
+type ConfigurableComponent = Switch | Cover | Light | RGB | RGBW | Temperature | Humidity;
+// Distribute over component unions so callers retain each possible option shape.
+type ComponentOptions<T extends ConfigurableComponent> = T extends Switch
+    ? SwitchOptions
+    : T extends Cover
+      ? CoverOptions
+      : T extends Temperature | Humidity
+        ? AddonSensorOptions
+        : LightOptions;
 
 /**
  * A DeviceDelegate manages accessories for a device.
@@ -192,7 +203,7 @@ export abstract class DeviceDelegate {
         const pairedHumidityIds = new Set<number>();
 
         for (const [id, temperature] of temperatures) {
-            const temperatureOptions = this.getComponentOptions<AddonSensorOptions>(temperature) ?? {};
+            const temperatureOptions = this.getComponentOptions(temperature) ?? {};
             const humidity = humidities.get(id);
 
             if (temperatureOptions.exclude === true) {
@@ -208,7 +219,7 @@ export abstract class DeviceDelegate {
             let nameSuffix = this.formatAddonSensorName(temperature, 'Temperature', id);
 
             if (humidity) {
-                const humidityOptions = this.getComponentOptions<AddonSensorOptions>(humidity) ?? {};
+                const humidityOptions = this.getComponentOptions(humidity) ?? {};
                 if (humidityOptions.exclude !== true) {
                     abilities.push(new HumiditySensorAbility(humidity, { history: humidityOptions.history }));
                     accessoryId = `addon-climate-${id}`;
@@ -225,7 +236,7 @@ export abstract class DeviceDelegate {
                 continue;
             }
 
-            const humidityOptions = this.getComponentOptions<AddonSensorOptions>(humidity) ?? {};
+            const humidityOptions = this.getComponentOptions(humidity) ?? {};
             if (humidityOptions.exclude === true) {
                 continue;
             }
@@ -267,8 +278,9 @@ export abstract class DeviceDelegate {
      * @param component - The component.
      * @returns A set of options, if found.
      */
-    protected getComponentOptions<T>(component: ComponentLike): T | undefined {
-        return this.options?.[component.key] as T;
+    protected getComponentOptions<T extends ConfigurableComponent>(component: T): ComponentOptions<T> | undefined {
+        // Component keys are strings in shellies-ds9; configuration is not validated here.
+        return this.options?.[component.key] as ComponentOptions<T> | undefined;
     }
 
     /**
@@ -315,7 +327,7 @@ export abstract class DeviceDelegate {
         const o = opts ?? {};
 
         // get the config options for this switch
-        const switchOpts = this.getComponentOptions<SwitchOptions>(swtch) ?? {};
+        const switchOpts = this.getComponentOptions(swtch) ?? {};
 
         // determine the switch tyoe
         const type = typeof switchOpts.type === 'string' ? switchOpts.type.toLowerCase() : 'switch';
@@ -343,7 +355,7 @@ export abstract class DeviceDelegate {
         const o = opts ?? {};
 
         // get the config options for this cover
-        const coverOpts = this.getComponentOptions<CoverOptions>(cover) ?? {};
+        const coverOpts = this.getComponentOptions(cover) ?? {};
 
         // determine the cover tyoe
         const type = typeof coverOpts.type === 'string' ? coverOpts.type.toLowerCase() : 'window';
@@ -371,7 +383,7 @@ export abstract class DeviceDelegate {
         const o = opts ?? {};
 
         // get the config options for this light
-        const lightOpts = this.getComponentOptions<LightOptions>(light) ?? {};
+        const lightOpts = this.getComponentOptions(light) ?? {};
 
         const id = o.single === true ? 'light' : `light-${light.id}`;
         const nameSuffix = o.single === true ? null : `Light ${light.id + 1}`;

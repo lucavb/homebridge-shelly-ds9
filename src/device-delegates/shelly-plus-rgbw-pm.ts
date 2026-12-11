@@ -3,7 +3,6 @@ import { CharacteristicValue } from 'homebridge';
 
 import { LightAbility } from '../abilities/light.ts';
 import { RGBLightAbility } from '../abilities/rgb-light.ts';
-import { LightOptions } from '../config.ts';
 import { DeviceDelegate } from './base.ts';
 
 /**
@@ -63,7 +62,7 @@ export class ShellyPlusRGBWPmDelegate extends DeviceDelegate {
             return;
         }
 
-        const componentOptions = this.getComponentOptions<LightOptions>(component) ?? {};
+        const componentOptions = this.getComponentOptions(component) ?? {};
         this.createAccessory('light', null, new RGBLightAbility(component)).setActive(
             componentOptions.exclude !== true,
         );
