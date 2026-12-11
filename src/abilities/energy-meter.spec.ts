@@ -169,6 +169,50 @@ describe('EnergyMeterAbility', () => {
         ability.detach();
     });
 
+    it('retains the triphase source and detects replaced meter and data components', () => {
+        const meter = component({ key: 'em:0', total_act_power: 10 }) as unknown as EM;
+        const data = component({ key: 'emdata:0', total_act: 2000 }) as unknown as EMData;
+        const source = { meter, data };
+        const ability = new EnergyMeterAbility('triphase', source);
+        setupAbility(ability);
+        const components = new Map<string, unknown>([
+            [meter.key, meter],
+            [data.key, data],
+        ]);
+
+        expect(EnergyMeterAbility.length).toBe(2);
+        expect(ability.profile).toBe('triphase');
+        expect(ability.source).toBe(source);
+        expect(ability.hasReplacedComponents((key) => components.get(key))).toBe(false);
+        components.set(data.key, {});
+        expect(ability.hasReplacedComponents((key) => components.get(key))).toBe(true);
+        ability.markStale();
+        expect(char(ability, 'power').statusCode).toBe(HAPStatus.RESOURCE_BUSY);
+        expect(meter.listenerCount('change:total_act_power')).toBe(0);
+    });
+
+    it('retains the monophase source and ignores missing optional data when detecting replacements', () => {
+        const meters = [0, 1, 2].map((id) => component({ key: `em1:${id}`, act_power: 5 })) as unknown as [
+            EM1,
+            EM1,
+            EM1,
+        ];
+        const source = [{ meter: meters[0] }, { meter: meters[1] }, { meter: meters[2] }] as const;
+        const ability = new EnergyMeterAbility('monophase', source);
+        setupAbility(ability);
+        const components = new Map<string, unknown>(meters.map((meter) => [meter.key, meter]));
+
+        expect(ability.profile).toBe('monophase');
+        expect(ability.source).toBe(source);
+        expect(char(ability, 'power').value).toBe(15);
+        expect(ability.hasReplacedComponents((key) => components.get(key))).toBe(false);
+        components.set(meters[1].key, {});
+        expect(ability.hasReplacedComponents((key) => components.get(key))).toBe(true);
+        ability.markStale();
+        expect(char(ability, 'power').statusCode).toBe(HAPStatus.RESOURCE_BUSY);
+        expect(meters[1].listenerCount('change:act_power')).toBe(0);
+    });
+
     it('removes all bound listeners on detach', () => {
         const meter = component({ a_act_power: 1, total_act_power: 1 }) as unknown as EM;
         const offSpy = vi.spyOn(meter, 'off');

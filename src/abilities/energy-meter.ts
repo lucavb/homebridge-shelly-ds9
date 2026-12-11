@@ -17,6 +17,9 @@ interface ThreePhase {
     data?: EMData;
 }
 
+type MonoPhases = readonly [MonoPhase, MonoPhase, MonoPhase];
+type MeterTopology = [profile: 'triphase', source: ThreePhase] | [profile: 'monophase', source: MonoPhases];
+
 interface PhaseReading {
     name: string;
     readings: Readings;
@@ -74,11 +77,17 @@ export class EnergyMeterAbility extends Ability {
     private stale = false;
     private servicesInitialized = false;
 
+    constructor(...topology: MeterTopology);
     constructor(
-        readonly profile: 'triphase' | 'monophase',
-        readonly source: ThreePhase | readonly [MonoPhase, MonoPhase, MonoPhase],
+        readonly profile: MeterTopology[0],
+        readonly source: MeterTopology[1],
     ) {
         super('Shelly Energy Meter', 'shelly-energy-meter');
+    }
+
+    private get topology(): MeterTopology {
+        // The constructor overload enforces the correlation between these fields.
+        return [this.profile, this.source] as MeterTopology;
     }
 
     protected get serviceClass(): ServiceClass {
@@ -88,8 +97,8 @@ export class EnergyMeterAbility extends Ability {
     protected initialize() {
         this.markUnavailable(this.service);
 
-        if (this.profile === 'triphase') {
-            const source = this.source as ThreePhase;
+        const [profile, source] = this.topology;
+        if (profile === 'triphase') {
             for (const [name, key] of [
                 ['Phase A', 'a'],
                 ['Phase B', 'b'],
@@ -114,8 +123,7 @@ export class EnergyMeterAbility extends Ability {
                 this.listenTo(source.data, ['total_act', 'total_act_ret']);
             }
         } else {
-            const phases = this.source as readonly [MonoPhase, MonoPhase, MonoPhase];
-            phases.forEach(({ meter, data }, index) => {
+            source.forEach(({ meter, data }, index) => {
                 const suffix = String.fromCharCode(97 + index);
                 const phaseService = this.addPhaseService(`Phase ${suffix.toUpperCase()}`, suffix);
                 this.markUnavailable(phaseService);
@@ -137,13 +145,9 @@ export class EnergyMeterAbility extends Ability {
      * device inventory, as happens when a meter profile changes at runtime.
      */
     hasReplacedComponents(getComponent: (key: string) => unknown): boolean {
+        const [profile, source] = this.topology;
         const components =
-            this.profile === 'triphase'
-                ? [(this.source as ThreePhase).meter, (this.source as ThreePhase).data]
-                : (this.source as readonly [MonoPhase, MonoPhase, MonoPhase]).flatMap(({ meter, data }) => [
-                      meter,
-                      data,
-                  ]);
+            profile === 'triphase' ? [source.meter, source.data] : source.flatMap(({ meter, data }) => [meter, data]);
         return components.some((component) => component !== undefined && getComponent(component.key) !== component);
     }
 
@@ -212,10 +216,11 @@ export class EnergyMeterAbility extends Ability {
         if (this.stale) {
             return;
         }
-        if (this.profile === 'triphase') {
-            this.refreshTriphase(this.source as ThreePhase);
+        const [profile, source] = this.topology;
+        if (profile === 'triphase') {
+            this.refreshTriphase(source);
         } else {
-            this.refreshMonophase(this.source as readonly [MonoPhase, MonoPhase, MonoPhase]);
+            this.refreshMonophase(source);
         }
     }
 
@@ -264,7 +269,7 @@ export class EnergyMeterAbility extends Ability {
         this.publish(this.service, aggregate);
     }
 
-    private refreshMonophase(phases: readonly [MonoPhase, MonoPhase, MonoPhase]) {
+    private refreshMonophase(phases: MonoPhases) {
         const phaseReadings = phases.map(({ meter, data }, index) => {
             const suffix = String.fromCharCode(97 + index);
             const readings = this.reading(

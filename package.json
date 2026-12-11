@@ -57,7 +57,7 @@
         "cq:eslint:fix": "eslint . --max-warnings=0 --fix",
         "cq:prettier": "prettier --check .",
         "cq:prettier:fix": "prettier --write .",
-        "cq:typecheck": "tsc --noEmit",
+        "cq:typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.type-tests.json",
         "publishd": "npm publish --dry-run",
         "release": "semantic-release",
         "test": "vitest run",
