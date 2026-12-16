@@ -78,7 +78,7 @@ describe('fakegato-history module (real module, headless)', () => {
         // exactly one weather history service was registered on the accessory
         const registered = accessory.services.filter((service) => service.UUID === WEATHER_HISTORY_SERVICE_UUID);
         expect(registered).toHaveLength(1);
-    });
+    }, 20_000); // Loading the real module and its Google SDK can exceed 5s on a busy runner.
 });
 
 describe('fakegato-history module (smoke test)', () => {

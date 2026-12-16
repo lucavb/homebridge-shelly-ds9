@@ -842,6 +842,7 @@ describe('ShellyBluGatewayDelegate', () => {
         const accessory = fixture.delegate['accessories'].get(`bthome-${ADDRESS}`)!;
         const button = accessory.abilities.find((ability) => ability instanceof BTHomeButtonAbility)!;
         const eventCharacteristic = button['service'].getCharacteristic(Characteristic.ProgrammableSwitchEvent);
+        const updateEvent = vi.spyOn(eventCharacteristic, 'updateValue');
         deviceComponent.emit('event', {
             component: 'bthomedevice:200',
             id: 200,
@@ -849,6 +850,9 @@ describe('ShellyBluGatewayDelegate', () => {
             idx: 0,
             ts: 1711200000,
         });
+        await Promise.resolve();
+        expect(updateEvent).toHaveBeenCalledTimes(1);
+        expect(updateEvent).toHaveBeenCalledWith(Characteristic.ProgrammableSwitchEvent.SINGLE_PRESS);
         expect(eventCharacteristic.value).toBe(Characteristic.ProgrammableSwitchEvent.SINGLE_PRESS);
 
         const otherAddress = 'aa:bb:cc:dd:ee:ff';
@@ -865,6 +869,7 @@ describe('ShellyBluGatewayDelegate', () => {
         });
         fixture.device.rpcHandler.emit('connect');
         await fixture.refresh();
+        expect(updateEvent).toHaveBeenCalledTimes(1);
         deviceComponent.emit('event', {
             component: 'bthomedevice:200',
             id: 200,
@@ -872,8 +877,10 @@ describe('ShellyBluGatewayDelegate', () => {
             idx: 0,
             ts: 1711200002,
         });
+        await Promise.resolve();
 
         expect(fixture.delegate['accessories'].get(`bthome-${ADDRESS}`)).toBe(accessory);
+        expect(updateEvent).toHaveBeenCalledTimes(1);
         expect(eventCharacteristic.value).toBe(Characteristic.ProgrammableSwitchEvent.SINGLE_PRESS);
         expect(fixture.removed).toHaveLength(0);
         fixture.delegate.detach();
